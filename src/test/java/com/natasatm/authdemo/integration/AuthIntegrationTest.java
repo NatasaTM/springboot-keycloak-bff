@@ -1,0 +1,139 @@
+package com.natasatm.authdemo.integration;
+
+import com.natasatm.authdemo.util.TestJwtUtils;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureWebMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureWebMvc
+@ActiveProfiles("test")
+class AuthIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void publicPing_ShouldBeAccessibleWithoutAuth() throws Exception {
+        mockMvc.perform(get("/api/public/ping"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
+    }
+
+    @Test
+    void me_WithValidJwt_ShouldReturnUserInfo() throws Exception {
+        Jwt userJwt = TestJwtUtils.createUserJwt("integration-user");
+
+        mockMvc.perform(get("/api/me")
+                        .with(jwt().jwt(userJwt)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sub").value("integration-user"))
+                .andExpect(jsonPath("$.roles[0]").value("USER"));
+    }
+
+    @Test
+    void adminOnly_WithAdminJwt_ShouldReturnOk() throws Exception {
+        Jwt adminJwt = TestJwtUtils.createAdminJwt("admin-user");
+
+        mockMvc.perform(get("/api/admin/only")
+                        .with(jwt().jwt(adminJwt)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("ok - admin"));
+    }
+
+    @Test
+    void adminOnly_WithUserJwt_ShouldReturnForbidden() throws Exception {
+        Jwt userJwt = TestJwtUtils.createUserJwt("regular-user");
+
+        mockMvc.perform(get("/api/admin/only")
+                        .with(jwt().jwt(userJwt)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminOnly_WithoutJwt_ShouldReturnUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/admin/only"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void me_WithoutJwt_ShouldReturnUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void corsPreflight_ShouldBeAllowed() throws Exception {
+        mockMvc.perform(options("/api/me")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+                .andExpect(header().string("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS"))
+                .andExpect(header().string("Access-Control-Allow-Headers", "Authorization,Content-Type,X-CSRF-TOKEN"));
+    }
+
+    @Test
+    void corsRequest_WithValidOrigin_ShouldIncludeCorsHeaders() throws Exception {
+        Jwt userJwt = TestJwtUtils.createUserJwt("cors-user");
+
+        mockMvc.perform(get("/api/me")
+                        .header("Origin", "http://localhost:3000")
+                        .with(jwt().jwt(userJwt)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
+    @Test
+    void corsRequest_WithInvalidOrigin_ShouldNotIncludeCorsHeaders() throws Exception {
+        Jwt userJwt = TestJwtUtils.createUserJwt("cors-user");
+
+        mockMvc.perform(get("/api/me")
+                        .header("Origin", "http://malicious-site.com")
+                        .with(jwt().jwt(userJwt)))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    void actuatorHealth_ShouldBeAccessibleWithoutAuth() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void actuatorInfo_ShouldBeAccessibleWithoutAuth() throws Exception {
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void multiRoleUser_ShouldAccessBothEndpoints() throws Exception {
+        Jwt multiRoleJwt = TestJwtUtils.createMultiRoleJwt("power-user", List.of("USER", "ADMIN"));
+
+        // Should access /api/me
+        mockMvc.perform(get("/api/me")
+                        .with(jwt().jwt(multiRoleJwt)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles").value(List.of("USER", "ADMIN")));
+
+        // Should access /api/admin/only
+        mockMvc.perform(get("/api/admin/only")
+                        .with(jwt().jwt(multiRoleJwt)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("ok - admin"));
+    }
+}
