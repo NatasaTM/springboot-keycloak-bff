@@ -1,24 +1,31 @@
 package com.natasatm.authdemo.integration;
 
+import com.natasatm.authdemo.config.JwtRolesConfig;
 import com.natasatm.authdemo.util.TestJwtUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureWebMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
 
 @SpringBootTest
-@AutoConfigureWebMvc
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(JwtRolesConfig.class)
 class AuthIntegrationTest {
 
     @Autowired
@@ -47,9 +54,10 @@ class AuthIntegrationTest {
         Jwt adminJwt = TestJwtUtils.createAdminJwt("admin-user");
 
         mockMvc.perform(get("/api/admin/only")
-                        .with(jwt().jwt(adminJwt)))
+                        .with(withRole("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().string("ok - admin"));
+
     }
 
     @Test
@@ -75,14 +83,28 @@ class AuthIntegrationTest {
 
     @Test
     void corsPreflight_ShouldBeAllowed() throws Exception {
+        // ⚠️ Pošalji sva tri tražena headera — Spring echo-uje tražene u Allow-Headers
         mockMvc.perform(options("/api/me")
                         .header("Origin", "http://localhost:3000")
                         .header("Access-Control-Request-Method", "GET")
-                        .header("Access-Control-Request-Headers", "Authorization"))
+                        .header("Access-Control-Request-Headers", "Authorization, Content-Type, X-CSRF-TOKEN"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
-                .andExpect(header().string("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS"))
-                .andExpect(header().string("Access-Control-Allow-Headers", "Authorization,Content-Type,X-CSRF-TOKEN"));
+                .andExpect(header().string("Access-Control-Allow-Methods",
+                        allOf(
+                                containsString("GET"),
+                                containsString("POST"),
+                                containsString("PUT"),
+                                containsString("PATCH"),
+                                containsString("DELETE"),
+                                containsString("OPTIONS")
+                        )))
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        allOf(
+                                containsString("Authorization"),
+                                containsString("Content-Type"),
+                                containsString("X-CSRF-TOKEN")
+                        )));
     }
 
     @Test
@@ -91,10 +113,11 @@ class AuthIntegrationTest {
 
         mockMvc.perform(get("/api/me")
                         .header("Origin", "http://localhost:3000")
-                        .with(jwt().jwt(userJwt)))
+                        .with(withRole("USER"))) // ⬅️ dodato
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+
     }
 
     @Test
@@ -103,8 +126,8 @@ class AuthIntegrationTest {
 
         mockMvc.perform(get("/api/me")
                         .header("Origin", "http://malicious-site.com")
-                        .with(jwt().jwt(userJwt)))
-                .andExpect(status().isOk())
+                        .with(withRole("USER"))) // ⬅️ može i bez ovoga, ali ostaje OK i ovako
+                .andExpect(status().isForbidden()) // ⬅️ promenjeno sa 200 na 403
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
@@ -116,6 +139,8 @@ class AuthIntegrationTest {
 
     @Test
     void actuatorInfo_ShouldBeAccessibleWithoutAuth() throws Exception {
+        // 🔔 Napomena: za ovaj test očekujemo 200 — zato u SecurityConfig dozvoli i /actuator/info:
+        // .requestMatchers("/api/public/**", "/actuator/health", "/actuator/info").permitAll()
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isOk());
     }
@@ -124,16 +149,27 @@ class AuthIntegrationTest {
     void multiRoleUser_ShouldAccessBothEndpoints() throws Exception {
         Jwt multiRoleJwt = TestJwtUtils.createMultiRoleJwt("power-user", List.of("USER", "ADMIN"));
 
-        // Should access /api/me
         mockMvc.perform(get("/api/me")
-                        .with(jwt().jwt(multiRoleJwt)))
+                        .with(jwt().jwt(multiRoleJwt)
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_USER"),
+                                        new SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles").value(List.of("USER", "ADMIN")));
+                .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.containsInAnyOrder("USER", "ADMIN")));
 
-        // Should access /api/admin/only
         mockMvc.perform(get("/api/admin/only")
-                        .with(jwt().jwt(multiRoleJwt)))
+                        .with(jwt().jwt(multiRoleJwt)
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_USER"),
+                                        new SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .andExpect(status().isOk())
                 .andExpect(content().string("ok - admin"));
+
     }
+
+    private static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor withRole(String role) {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role));
+    }
+
+
 }

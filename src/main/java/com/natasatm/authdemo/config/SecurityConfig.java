@@ -16,7 +16,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 
-
 /**
  * @author Natasa Todorov Markovic
  *  Security configuration for the demo API.
@@ -55,7 +54,7 @@ public class SecurityConfig {
                 // Authorization rules
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints (no authentication required)
-                        .requestMatchers("/api/public/**", "/actuator/health").permitAll()
+                        .requestMatchers("/api/public/**", "/actuator/health", "/actuator/info").permitAll()
                         // Everything else requires a valid JWT access token
                         .anyRequest().authenticated()
                 )
@@ -89,4 +88,7 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", cfg);
         return source;
     }
+
+
+
 }
