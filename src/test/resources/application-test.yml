@@ -1,6 +1,8 @@
+# Test server configuration
 server:
-  port: 0  # Random port for tests
+  port: 0  # Random port for tests to avoid conflicts
 
+# Test Spring Boot application configuration
 spring:
   application:
     name: auth-demo-api-test
@@ -8,19 +10,24 @@ spring:
     oauth2:
       resourceserver:
         jwt:
+          # Test Keycloak issuer URI (not used in tests due to mocking)
           issuer-uri: http://localhost:8080/realms/test
 
 # Test CORS configuration
 app:
   cors:
+    # Test allowed origins for CORS testing
     allowed-origins: http://localhost:3000,http://localhost:3001
 
+# Test Actuator configuration
 management:
   endpoints:
     web:
       exposure:
+        # Expose health and info endpoints for test monitoring
         include: health,info
   endpoint:
     health:
       probes:
+        # Enable health probes for test scenarios
         enabled: true

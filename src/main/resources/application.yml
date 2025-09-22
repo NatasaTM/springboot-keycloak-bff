@@ -1,6 +1,8 @@
+# Server configuration
 server:
   port: 8082
 
+# Spring Boot application configuration
 spring:
   application:
     name: auth-demo-api
@@ -8,19 +10,27 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KC_ISSUER_URI}   # npr. https://<tunnel>/realms/demo
+          # Keycloak issuer URI for JWT token validation
+          # Set KC_ISSUER_URI environment variable, e.g. https://<tunnel>/realms/demo
+          issuer-uri: ${KC_ISSUER_URI}   # e.g. https://<tunnel>/realms/demo
 
-# precizan CORS (popuni ALLOWED_ORIGINS env var sa FE domenom)
+# Custom application configuration
 app:
   cors:
+    # CORS allowed origins for frontend integration
+    # Set ALLOWED_ORIGINS environment variable with frontend domain
+    # Default: http://localhost:3000 (for local development)
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
 
+# Spring Boot Actuator configuration for monitoring and health checks
 management:
   endpoints:
     web:
       exposure:
+        # Expose health and info endpoints for monitoring
         include: health,info
   endpoint:
     health:
       probes:
+        # Enable health probes for container orchestration (Kubernetes, Docker)
         enabled: true
