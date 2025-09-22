@@ -9,6 +9,14 @@ import java.util.Map;
 
 /**
  * Utility class for creating test JWT tokens in unit and integration tests.
+ * 
+ * Provides convenient methods to create JWT tokens with different roles and scenarios:
+ * - Single role tokens (ADMIN, USER)
+ * - Multi-role tokens
+ * - Expired tokens for testing authentication failures
+ * - Tokens with custom claims and timing
+ * 
+ * All tokens are created with test issuer and audience for consistency across tests.
  */
 public class TestJwtUtils {
 

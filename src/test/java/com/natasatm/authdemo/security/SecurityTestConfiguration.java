@@ -10,6 +10,10 @@ import static org.mockito.Mockito.mock;
 /**
  * Test configuration to mock JWT decoder for integration tests.
  * This prevents the need for a real Keycloak instance during testing.
+ * 
+ * The mocked JwtDecoder allows tests to control JWT validation behavior
+ * without requiring actual OAuth2 provider setup. This makes tests faster
+ * and more reliable by eliminating external dependencies.
  */
 @TestConfiguration
 public class SecurityTestConfiguration {

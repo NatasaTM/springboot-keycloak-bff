@@ -12,6 +12,13 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Unit tests for JwtRolesConfig.
+ * Tests the JWT authentication converter that maps Keycloak realm roles to Spring Security authorities.
+ * 
+ * Verifies that roles from JWT's "realm_access.roles" claim are properly converted to 
+ * "ROLE_*" format expected by Spring Security's authorization system.
+ */
 class JwtRolesConfigTest {
 
     private JwtAuthenticationConverter jwtAuthenticationConverter;

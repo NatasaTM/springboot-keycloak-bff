@@ -9,6 +9,13 @@ import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Integration tests for SecurityConfig.
+ * Tests that Spring Security configuration is properly loaded and beans are available.
+ * 
+ * Verifies that security filter chain and CORS configuration are correctly set up.
+ * The actual security behavior is tested in controller and integration tests.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @TestPropertySource(properties = {

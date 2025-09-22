@@ -27,6 +27,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
+/**
+ * Unit tests for AdminController.
+ * Tests role-based access control using @PreAuthorize("hasRole('ADMIN')").
+ * Verifies that only users with ADMIN role can access the protected endpoint.
+ * 
+ * Uses both @WithMockUser and JWT token approaches to test different authentication scenarios.
+ */
 @WebMvcTest(AdminController.class)
 @ActiveProfiles("test")
 @Import(AdminControllerTest.TestSecurityConfig.class)
@@ -38,7 +45,7 @@ class AdminControllerTest {
     @Autowired
     JwtDecoder jwtDecoder;
 
-    // ---------- MockUser varijante (čistije je koristiti roles umesto authorities) ----------
+    // ---------- MockUser variants (cleaner to use roles instead of authorities) ----------
     @Test
     @org.springframework.security.test.context.support.WithMockUser(roles = "ADMIN")
     void adminOnly_WithAdminRole_ShouldReturnOk() throws Exception {
@@ -61,7 +68,7 @@ class AdminControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    // ---------- JWT varijante ----------
+    // ---------- JWT variants ----------
     @Test
     void adminOnly_WithJwtToken_AdminRole_ShouldReturnOk() throws Exception {
         Jwt adminJwt = Jwt.withTokenValue("token-admin")
@@ -70,7 +77,7 @@ class AdminControllerTest {
                 .subject("admin-user")
                 .build();
 
-        // stubuj decoder → vrati naš Jwt kada stigne taj token
+        // Mock the decoder to return our JWT when this token is received
         when(jwtDecoder.decode("token-admin")).thenReturn(adminJwt);
 
         mockMvc.perform(get("/api/admin/only")
@@ -116,9 +123,9 @@ class AdminControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---------- Test Security sloj za ovaj slice ----------
+    // ---------- Test Security layer for this slice ----------
     @TestConfiguration
-    @EnableMethodSecurity // ⬅️ obavezno da bi @PreAuthorize radio u @WebMvcTest
+    @EnableMethodSecurity // Required for @PreAuthorize to work in @WebMvcTest
     static class TestSecurityConfig {
 
         @Bean
@@ -135,7 +142,7 @@ class AdminControllerTest {
                     .build();
         }
 
-        // Konverter koji mapira Keycloak-ov realm_access.roles -> ROLE_*
+        // Converter that maps Keycloak's realm_access.roles -> ROLE_*
         @Bean
         JwtAuthenticationConverter jwtAuthConverter() {
             var c = new JwtAuthenticationConverter();
@@ -154,7 +161,7 @@ class AdminControllerTest {
             return c;
         }
 
-        // Mock decoder – u ovom slice-u se ne koristi jer koristimo .with(jwt()), ali ne škodi
+        // Mock decoder - not used in this slice since we use .with(jwt()), but doesn't hurt
         @Bean @Primary
         JwtDecoder jwtDecoder() { return Mockito.mock(JwtDecoder.class); }
     }

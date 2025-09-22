@@ -32,6 +32,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 
+/**
+ * Unit tests for MeController.
+ * Tests JWT token parsing and user information extraction.
+ * Verifies both public and protected endpoints work correctly.
+ * 
+ * Tests various JWT scenarios including multi-role tokens, empty roles, and expired tokens.
+ */
 @WebMvcTest(MeController.class)
 @ActiveProfiles("test")
 @Import({MeControllerTest.TestSecurityConfig.class, JwtRolesConfig.class})
@@ -40,19 +47,19 @@ class MeControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    // Koristimo pravi JwtDecoder bean iz TestSecurityConfig (mock), ali ovde ga eksplicitno “uhvatimo”
+    // We use the real JwtDecoder bean from TestSecurityConfig (mock), but we explicitly "catch" it here
     @Autowired
     private JwtDecoder jwtDecoder;
 
-    // Helper: brzo dodavanje ROLE_* preko spring-security-test jwt() post-processora
+    // Helper: quickly add ROLE_* via spring-security-test jwt() post-processor
     private static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor withRole(String role) {
         return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
     @BeforeEach
     void setupDecoder() {
-        // Podrazumevano: ako test koristi .with(jwt()) (tj. bypassuje decoder), ovaj mock se ne koristi.
-        // Ali za test expiriranog tokena koristimo Authorization header, pa će se ovaj mock zvati.
+        // By default: if test uses .with(jwt()) (i.e. bypasses decoder), this mock is not used.
+        // But for expired token test we use Authorization header, so this mock will be called.
         Mockito.reset(jwtDecoder);
     }
 
@@ -75,21 +82,21 @@ class MeControllerTest {
 
     @Test
     void me_WithJwtWithoutRoles_ShouldReturnEmptyRoles() throws Exception {
-        // JWT koji nema role (npr. realm_access.roles = [])
+        // JWT that has no roles (e.g. realm_access.roles = [])
         Jwt noRolesJwt = TestJwtUtils.createJwtWithRoles("no-roles", List.of());
 
         mockMvc.perform(get("/api/me").with(jwt().jwt(noRolesJwt)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sub").value("no-roles"))
-                // 🔁 Očekujemo PRAZAN niz umesto “no value”
+                // We expect an EMPTY array instead of "no value"
                 .andExpect(jsonPath("$.roles").isArray())
                 .andExpect(jsonPath("$.roles", hasSize(0)));
     }
 
     @Test
     void me_WithExpiredJwt_ShouldReturnUnauthorized() throws Exception {
-        // Ne koristimo .with(jwt()), nego šaljemo Bearer i puštamo filtere da zovu decoder
-        // Namestimo mock decoder da baci izuzetak za token "expired"
+        // We don't use .with(jwt()), but send Bearer and let filters call the decoder
+        // Set up mock decoder to throw exception for "expired" token
         when(jwtDecoder.decode("expired")).thenThrow(
                 new org.springframework.security.oauth2.jwt.JwtValidationException(
                         "expired token",
@@ -102,7 +109,7 @@ class MeControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // --- CORS (ako ih imaš i ovde; inače možeš zadržati samo u AuthIntegrationTest) ---
+    // --- CORS (if you have them here too; otherwise you can keep them only in AuthIntegrationTest) ---
     @Test
     void corsPreflight_ShouldBeAllowed() throws Exception {
         mockMvc.perform(options("/api/me")
@@ -124,7 +131,7 @@ class MeControllerTest {
                                 containsString("X-CSRF-TOKEN"))));
     }
 
-    // ---------------- Test Security sloj za ovaj slice ----------------
+    // ---------------- Test Security layer for this slice ----------------
     @TestConfiguration
     @EnableMethodSecurity
     static class TestSecurityConfig {
@@ -133,17 +140,17 @@ class MeControllerTest {
         SecurityFilterChain testChain(HttpSecurity http, JwtAuthenticationConverter jwtAuthConverter) throws Exception {
             return http
                     .csrf(csrf -> csrf.disable())
-                    // ⬇️ uključi CORS u slice testu
+                    // Enable CORS in slice test
                     .cors(Customizer.withDefaults())
-                    // ⬇️ eksplicitno postavi entry point/denied handler za Bearer tokene (401/403 umesto exception bubble-up)
+                    // Explicitly set entry point/denied handler for Bearer tokens (401/403 instead of exception bubble-up)
                     .exceptionHandling(e -> e
                             .authenticationEntryPoint(new org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint())
                             .accessDeniedHandler(new org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler())
                     )
                     .authorizeHttpRequests(a -> a
-                            // ⬇️ pusti sve OPTIONS (preflight)
+                            // Allow all OPTIONS (preflight)
                             .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                            // ⬇️ public rute
+                            // Public routes
                             .requestMatchers("/api/public/**", "/actuator/health", "/actuator/info").permitAll()
                             .anyRequest().authenticated()
                     )
@@ -151,7 +158,7 @@ class MeControllerTest {
                     .build();
         }
 
-        // ⬇️ CORS konfiguracija za preflight test
+        // CORS configuration for preflight test
         @Bean
         org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource() {
             var cfg = new org.springframework.web.cors.CorsConfiguration();
@@ -166,7 +173,7 @@ class MeControllerTest {
             return source;
         }
 
-        // Mock decoder – koristi se samo u expired testu
+        // Mock decoder - used only in expired test
         @Bean @Primary
         JwtDecoder jwtDecoder() { return org.mockito.Mockito.mock(JwtDecoder.class); }
     }

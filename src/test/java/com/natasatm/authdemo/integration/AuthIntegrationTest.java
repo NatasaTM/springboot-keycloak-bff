@@ -21,7 +21,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-
+/**
+ * Integration tests for authentication and authorization.
+ * Tests complete API endpoints with mocked JWT tokens and real Spring Security configuration.
+ * 
+ * Verifies end-to-end functionality including:
+ * - Public and protected endpoint access
+ * - JWT token authentication and role-based authorization
+ * - CORS configuration and preflight requests
+ * - Actuator endpoints accessibility
+ * - Multi-role user scenarios
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -83,7 +93,7 @@ class AuthIntegrationTest {
 
     @Test
     void corsPreflight_ShouldBeAllowed() throws Exception {
-        // ⚠️ Pošalji sva tri tražena headera — Spring echo-uje tražene u Allow-Headers
+        // Send all three required headers — Spring echoes the requested ones in Allow-Headers
         mockMvc.perform(options("/api/me")
                         .header("Origin", "http://localhost:3000")
                         .header("Access-Control-Request-Method", "GET")
@@ -113,7 +123,7 @@ class AuthIntegrationTest {
 
         mockMvc.perform(get("/api/me")
                         .header("Origin", "http://localhost:3000")
-                        .with(withRole("USER"))) // ⬅️ dodato
+                        .with(withRole("USER"))) // Added
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
@@ -126,8 +136,8 @@ class AuthIntegrationTest {
 
         mockMvc.perform(get("/api/me")
                         .header("Origin", "http://malicious-site.com")
-                        .with(withRole("USER"))) // ⬅️ može i bez ovoga, ali ostaje OK i ovako
-                .andExpect(status().isForbidden()) // ⬅️ promenjeno sa 200 na 403
+                        .with(withRole("USER"))) // Can be without this, but it's OK this way too
+                .andExpect(status().isForbidden()) // Changed from 200 to 403
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
@@ -139,7 +149,7 @@ class AuthIntegrationTest {
 
     @Test
     void actuatorInfo_ShouldBeAccessibleWithoutAuth() throws Exception {
-        // 🔔 Napomena: za ovaj test očekujemo 200 — zato u SecurityConfig dozvoli i /actuator/info:
+        // Note: for this test we expect 200 — that's why in SecurityConfig we allow /actuator/info:
         // .requestMatchers("/api/public/**", "/actuator/health", "/actuator/info").permitAll()
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isOk());
